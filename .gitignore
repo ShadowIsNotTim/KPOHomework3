@@ -9,3 +9,4 @@ htmlcov/
 *.sqlite
 fixtures/archives/
 data/
+.vscode
