@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Группы — ВышBuild{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Группы</h1>
+        <p class="muted">Группы связывают студентов, преподавателей и задания.</p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>Новая группа</h2>
+    <form method="post" action="{{ url_for('admin.create_group') }}" class="inline-create">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="text" name="name" required maxlength="128" placeholder="Например, KPO-2026-3">
+        <button class="button primary" type="submit">Создать</button>
+    </form>
+</section>
+
+<section class="card">
+    <div class="section-head"><h2>Все группы</h2><span class="muted">{{ groups|length }}</span></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Название</th><th>Пользователей</th><th>Заданий</th><th>Создана</th></tr></thead>
+            <tbody>
+            {% for group in groups %}
+                <tr>
+                    <td><strong>{{ group.name }}</strong></td>
+                    <td>{{ group.users|length }}</td>
+                    <td>{{ group.assignments|length }}</td>
+                    <td>{{ group.created_at|dt }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4" class="muted">Групп пока нет.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

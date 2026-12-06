@@ -1,0 +1,229 @@
+{
+  "info": {
+    "_postman_id": "63aed2a0-fa84-4ab8-bb49-3a63acf27372",
+    "name": "VyshBuild API",
+    "description": "VyshBuild API demo collection.\n\nRun top to bottom: login as student, list assignments, upload ZIP, read submission, retry analysis, login as teacher, read assignment summary and its JSON alias, check health, logout.\nCSRF and ids are stored in collection variables automatically.\nBefore Upload ZIP run `python3 scripts/build_fixtures.py` and select `fixtures/archives/valid_rust.zip` in the file field.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Login as student",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('login returns 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('csrf token is present', () => pm.expect(body.csrf_token).to.be.a('string'));",
+              "pm.collectionVariables.set('csrfToken', body.csrf_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"student1\",\n  \"password\": \"student1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "02 Me",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/me"
+      }
+    },
+    {
+      "name": "03 List assignments",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('assignments return 200', () => pm.response.to.have.status(200));",
+              "const assignments = pm.response.json().assignments;",
+              "pm.test('demo assignments exist', () => pm.expect(assignments.length).to.be.above(0));",
+              "const rust = assignments.find(a => a.language === 'rust');",
+              "if (rust) { pm.collectionVariables.set('assignmentId', rust.id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/assignments"
+      }
+    },
+    {
+      "name": "04 Upload ZIP",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('submission accepted', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "if (body.submission) {",
+              "  pm.collectionVariables.set('submissionId', body.submission.id);",
+              "  pm.collectionVariables.set('artifactId', body.submission.artifact_id);",
+              "} else if (body.error && body.error.submission_id) {",
+              "  pm.collectionVariables.set('submissionId', body.error.submission_id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "assignment_id",
+              "value": "{{assignmentId}}",
+              "type": "text"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": null
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/submissions"
+      }
+    },
+    {
+      "name": "05 Get submission",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/submissions/{{submissionId}}"
+      }
+    },
+    {
+      "name": "06 Retry analysis",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/submissions/{{submissionId}}/analysis"
+      }
+    },
+    {
+      "name": "07 Login as teacher",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('teacher login returns 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('csrfToken', pm.response.json().csrf_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"teacher\",\n  \"password\": \"teacher\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "08 Assignment summary",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/assignments/{{assignmentId}}/reports"
+      }
+    },
+    {
+      "name": "08b Assignment summary (JSON alias)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/assignments/{{assignmentId}}/reports.json"
+      }
+    },
+    {
+      "name": "09 Gateway health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "10 Gateway readiness",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health/ready"
+      }
+    },
+    {
+      "name": "11 Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/logout"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ]
+}

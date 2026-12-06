@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Статус сервисов — ВышBuild{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Статус сервисов</h1>
+        <p class="muted">Проверка готовности шлюза и зависимых сервисов.</p>
+    </div>
+    <span class="pill {{ 'analyzed' if health.status == 'ok' else ('pending' if health.status == 'degraded' else 'failed') }}">
+        {% if health.status == "ok" %}Работает{% elif health.status == "degraded" %}Деградация{% else %}Недоступен{% endif %}
+    </span>
+</div>
+
+<div class="stats-grid">
+    {% for name, check in health.checks.items() %}
+        <div class="stat-card {{ 'success' if check.status == 'up' else 'danger' }}">
+            <span>
+                {% if name == "database" %}База данных
+                {% elif name == "file_service" %}Сервис файлов
+                {% elif name == "analysis" %}Сервис анализа
+                {% else %}{{ name }}{% endif %}
+            </span>
+            <strong class="status-word">{{ "Доступен" if check.status == "up" else "Недоступен" }}</strong>
+            {% if check.latency_ms %}<small class="muted">{{ check.latency_ms }} ms</small>{% endif %}
+            {% if check.error %}<small class="muted">{{ check.error }}</small>{% endif %}
+            {% if check.http_status %}<small class="muted">HTTP {{ check.http_status }}</small>{% endif %}
+        </div>
+    {% endfor %}
+</div>
+
+<section class="card">
+    <h2>Как это работает</h2>
+    <p class="muted">
+        <code>/health/ready</code> проверяет только БД шлюза и используется Docker healthcheck.
+        Страница <code>/health</code> и <code>/api/health</code> дополнительно опрашивают
+        сервисы файлов и анализа: при их падении шлюз остаётся доступным и показывает
+        <strong>degraded</strong>.
+    </p>
+    <div class="card-actions">
+        <a class="button ghost" href="{{ url_for('pages.assignments') }}">К заданиям</a>
+        <a class="button ghost" href="{{ url_for('health.api_health') }}">JSON /api/health</a>
+    </div>
+</section>
+{% endblock %}

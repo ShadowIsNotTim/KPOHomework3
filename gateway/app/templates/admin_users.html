@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Пользователи — ВышBuild{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Пользователи</h1>
+        <p class="muted">Регистрация закрыта: пользователей создаёт администратор.</p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>Новый пользователь</h2>
+    <form method="post" action="{{ url_for('admin.create_user') }}" class="grid-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Логин<input type="text" name="login" required minlength="3" maxlength="64" placeholder="student4"></label>
+        <label>Пароль<input type="password" name="password" required minlength="6" placeholder="не короче 6 символов"></label>
+        <label>Роль
+            <select name="role">
+                {% for role in roles %}
+                    <option value="{{ role.value }}">{{ role.label }} ({{ role.value }})</option>
+                {% endfor %}
+            </select>
+        </label>
+        <div class="full">
+            <div class="label">Группы</div>
+            <div class="checkbox-grid">
+                {% for group in groups %}
+                    <label class="checkline"><input type="checkbox" name="group_ids" value="{{ group.id }}"> {{ group.name }}</label>
+                {% else %}
+                    <span class="muted">Сначала создайте группу.</span>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="full"><button class="button primary" type="submit">Создать пользователя</button></div>
+    </form>
+</section>
+
+<section class="card">
+    <div class="section-head"><h2>Все пользователи</h2><span class="muted">{{ users|length }}</span></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Логин</th><th>Роль</th><th>Группы</th><th>Статус</th><th>Создан</th></tr></thead>
+            <tbody>
+            {% for user in users %}
+                <tr>
+                    <td><strong>{{ user.login }}</strong></td>
+                    <td><span class="pill role">{{ user.role_enum.label }}</span></td>
+                    <td>
+                        {% for group in user.groups %}<span class="chip">{{ group.name }}</span>{% else %}<span class="muted">—</span>{% endfor %}
+                    </td>
+                    <td><span class="pill {{ 'analyzed' if user.is_active else 'failed' }}">{{ "активен" if user.is_active else "выключен" }}</span></td>
+                    <td>{{ user.created_at|dt }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Управление заданиями — ВышBuild{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Управление заданиями</h1>
+        <p class="muted">Создание заданий и назначение их группам.</p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>Новое задание</h2>
+    <form method="post" action="{{ url_for('admin.create_assignment') }}" class="grid-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Название<input type="text" name="title" required maxlength="255" placeholder="ДЗ-4 Rust"></label>
+        <label>Язык / профиль
+            <select name="language">
+                <option value="rust">Rust</option>
+                <option value="go">Go</option>
+                <option value="python">Python 3</option>
+                <option value="cpp">C++ (Makefile)</option>
+                <option value="any">Any / Docker</option>
+            </select>
+        </label>
+        <label class="full">Описание<textarea name="description" rows="3" placeholder="Что требуется сдать и как проверяется"></textarea></label>
+        <div class="full">
+            <div class="label">Группы</div>
+            <div class="checkbox-grid">
+                {% for group in groups %}
+                    <label class="checkline"><input type="checkbox" name="group_ids" value="{{ group.id }}"> {{ group.name }}</label>
+                {% else %}
+                    <span class="muted">Сначала создайте группу.</span>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="full"><button class="button primary" type="submit">Создать задание</button></div>
+    </form>
+</section>
+
+<section class="card">
+    <div class="section-head"><h2>Все задания</h2><span class="muted">{{ assignments|length }}</span></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Название</th><th>Язык</th><th>Группы</th><th>Автор</th><th>Создано</th><th></th></tr></thead>
+            <tbody>
+            {% for assignment in assignments %}
+                <tr>
+                    <td><strong>{{ assignment.title }}</strong></td>
+                    <td><span class="pill language">{{ assignment.language|language_label }}</span></td>
+                    <td>{% for group in assignment.groups %}<span class="chip">{{ group.name }}</span>{% else %}<span class="muted">—</span>{% endfor %}</td>
+                    <td>{{ assignment.creator.login }}</td>
+                    <td>{{ assignment.created_at|dt }}</td>
+                    <td class="right"><a class="button small ghost" href="{{ url_for('pages.assignment_detail', assignment_id=assignment.id) }}">Открыть</a></td>
+                </tr>
+            {% else %}
+                <tr><td colspan="6" class="muted">Заданий пока нет.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

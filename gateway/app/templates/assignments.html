@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Задания — ВышBuild{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Задания</h1>
+        <p class="muted">Загрузка ZIP-архива и синхронная проверка структуры проекта.</p>
+    </div>
+    {% if current_user.role_enum == Role.TEACHER or current_user.role_enum == Role.ADMIN %}
+        <a class="button primary" href="{{ url_for('admin.assignments') }}">Создать задание</a>
+    {% endif %}
+</div>
+
+{% if cards %}
+    <div class="card-grid">
+        {% for card in cards %}
+            <article class="card assignment-card">
+                <div class="card-topline">
+                    <span class="pill language">{{ card.assignment.language|language_label }}</span>
+                    {% if card.latest_submission %}
+                        <span class="pill {{ card.latest_submission.status }}">{{ status_label(card.latest_submission.status) }}</span>
+                    {% endif %}
+                </div>
+                <h2><a href="{{ url_for('pages.assignment_detail', assignment_id=card.assignment.id) }}">{{ card.assignment.title }}</a></h2>
+                <p class="description">{{ card.assignment.description or "Без описания" }}</p>
+                <div class="chip-row">
+                    {% for name in card.group_names %}
+                        <span class="chip">{{ name }}</span>
+                    {% else %}
+                        <span class="chip muted">без групп</span>
+                    {% endfor %}
+                </div>
+                <dl class="mini-stats">
+                    <div><dt>Сдач</dt><dd>{{ card.submission_count }}</dd></div>
+                    <div><dt>Последняя</dt><dd>{{ card.latest_submission.created_at|dt if card.latest_submission else "—" }}</dd></div>
+                </dl>
+                <div class="card-actions">
+                    <a class="button" href="{{ url_for('pages.assignment_detail', assignment_id=card.assignment.id) }}">Открыть</a>
+                    {% if card.can_view_summary %}
+                        <a class="button ghost" href="{{ url_for('pages.assignment_reports', assignment_id=card.assignment.id) }}">Сводка</a>
+                    {% endif %}
+
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <section class="card empty-state">
+        <h2>Заданий пока нет</h2>
+        <p class="muted">
+            {% if current_user.role_enum == Role.STUDENT %}
+                Вам ещё не назначили задания. Обратитесь к преподавателю.
+            {% else %}
+                Создайте первое задание в разделе управления.
+            {% endif %}
+        </p>
+    </section>
+{% endif %}
+{% endblock %}

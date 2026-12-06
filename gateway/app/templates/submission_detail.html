@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Сдача {{ view.submission.id|string|truncate(8, True, '…') }} — ВышBuild{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+    <a href="{{ url_for('pages.assignments') }}">Задания</a>
+    <span>/</span>
+    <a href="{{ url_for('pages.assignment_detail', assignment_id=view.submission.assignment_id) }}">{{ view.submission.assignment.title }}</a>
+    <span>/</span>
+    <span>Сдача</span>
+</nav>
+
+{% for warning in view.warnings %}
+    <div class="flash warning">{{ warning }}</div>
+{% endfor %}
+
+<section class="report-hero
+    {% if view.report and view.report.success %}is-success{% elif view.report %}is-failed{% else %}is-unknown{% endif %}">
+    <div class="hero-icon">
+        {% if view.report and view.report.success %}PASS{% elif view.report %}FAIL{% else %}N/A{% endif %}
+    </div>
+    <div class="hero-body">
+        <div class="hero-kicker">Результат проверки</div>
+        {% if view.report %}
+            <h1>{{ "Сборка пройдена" if view.report.success else "Сборка не пройдена" }}</h1>
+            <p>{{ view.report.summary }}</p>
+        {% else %}
+            <h1>Отчёт пока недоступен</h1>
+            <p>Сдача сохранена. Запустите проверку повторно, когда сервис анализа будет доступен.</p>
+        {% endif %}
+    </div>
+    <div class="hero-meta">
+        <span class="pill {{ view.submission.status }}">{{ status_label(view.submission.status) }}</span>
+        {% if view.report %}
+            <span class="muted">{{ view.report.created_at|iso_dt }}</span>
+        {% endif %}
+    </div>
+</section>
+
+<div class="two-col">
+    <section class="card">
+        <div class="section-head">
+            <h2>Сдача</h2>
+            <span class="pill role">{{ view.submission.author.role_enum.label }}</span>
+        </div>
+        <dl class="meta-grid">
+            <div><dt>Студент</dt><dd>{{ view.submission.author.login }}</dd></div>
+            <div><dt>Задание</dt><dd>{{ view.submission.assignment.title }}</dd></div>
+            <div><dt>Дата сдачи</dt><dd>{{ view.submission.created_at|dt }}</dd></div>
+            <div><dt>ID сдачи</dt><dd><code>{{ view.submission.id }}</code></dd></div>
+        </dl>
+        {% if view.artifact %}
+            <div class="artifact-box">
+                <div>
+                    <div class="artifact-name">{{ view.artifact.original_name }}</div>
+                    <div class="muted small-note">
+                        {{ view.artifact.size_bytes }} байт · sha256
+                        <code>{{ view.artifact.sha256[:16] }}…</code>
+                    </div>
+                </div>
+                <a class="button" href="{{ url_for('pages.download_artifact', submission_id=view.submission.id) }}">Скачать ZIP</a>
+            </div>
+        {% else %}
+            <p class="muted small-note">Метаданные артефакта недоступны.</p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="section-head">
+            <h2>Действия</h2>
+        </div>
+        <p class="muted">
+            Повторная проверка идемпотентна: обновляется отчёт текущей сдачи,
+            новая сдача не создаётся.
+        </p>
+        <form method="post" action="{{ url_for('pages.retry_analysis', submission_id=view.submission.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="button primary wide">
+                {{ "Перепроверить" if view.report else "Запустить проверку" }}
+            </button>
+        </form>
+        {% if view.report and view.report.found_build_files %}
+            <div class="subsection">
+                <div class="label">Найденные файлы сборки</div>
+                <div class="chip-row">
+                    {% for name in view.report.found_build_files %}
+                        <span class="chip">{{ name }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </section>
+</div>
+
+{% if view.report %}
+    <section class="card">
+        <div class="section-head">
+            <h2>Проверки</h2>
+            <span class="muted">
+                {{ view.report.checks|selectattr("status", "equalto", "passed")|list|length }} из {{ view.report.checks|length }} пройдено
+            </span>
+        </div>
+        <div class="checks">
+            {% for check in view.report.checks %}
+                <div class="check-row {{ check.status }}">
+                    <div class="check-title">
+                        <span class="check-dot"></span>
+                        <span>{{ check_title(check.name) }}</span>
+                        <code>{{ check.name }}</code>
+                    </div>
+                    <div class="check-message">{{ check.message }}</div>
+                    <div class="check-status">
+                        <span class="pill {{ check.status }}">{{ status_label(check.status) }}</span>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+{% endblock %}

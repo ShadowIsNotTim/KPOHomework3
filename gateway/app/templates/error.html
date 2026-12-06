@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Ошибка {{ error.status_code }} — ВышBuild{% endblock %}
+{% block content %}
+<section class="card error-card">
+    <div class="error-code">{{ error.status_code }}</div>
+    <h1>{{ error.message }}</h1>
+    <p class="muted">Код ошибки: <code>{{ error.code }}</code></p>
+    {% if request_id %}
+        <p class="muted small-note">Request ID: <code>{{ request_id }}</code></p>
+    {% endif %}
+    <p class="muted">Если ошибка повторяется, приложите Request ID к обращению.</p>
+    <div class="card-actions">
+        <a class="button primary" href="{{ url_for('pages.assignments') }}">К заданиям</a>
+        <a class="button ghost" href="{{ url_for('health.health_page') }}">Статус сервисов</a>
+    </div>
+</section>
+{% endblock %}

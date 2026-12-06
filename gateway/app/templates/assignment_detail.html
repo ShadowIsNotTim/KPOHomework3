@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{{ detail.assignment.title }} — ВышBuild{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+    <a href="{{ url_for('pages.assignments') }}">Задания</a>
+    <span>/</span>
+    <span>{{ detail.assignment.title }}</span>
+</nav>
+
+<div class="page-head">
+    <div>
+        <div class="card-topline">
+            <span class="pill language">{{ detail.assignment.language|language_label }}</span>
+            {% for name in detail.group_names %}
+                <span class="chip">{{ name }}</span>
+            {% endfor %}
+        </div>
+        <h1>{{ detail.assignment.title }}</h1>
+        <p class="muted">{{ detail.assignment.description or "Без описания" }}</p>
+    </div>
+    {% if detail.can_view_summary %}
+        <a class="button primary" href="{{ url_for('pages.assignment_reports', assignment_id=detail.assignment.id) }}">Сводка по заданию</a>
+    {% endif %}
+</div>
+
+{% if detail.can_submit %}
+    <section class="card upload-card">
+        <div>
+            <h2>Загрузить сдачу</h2>
+            <p class="muted">ZIP-архив до 10 MB. Проверка выполняется синхронно.</p>
+        </div>
+        <form method="post" action="{{ url_for('pages.create_submission') }}" enctype="multipart/form-data" class="upload-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="assignment_id" value="{{ detail.assignment.id }}">
+            <input type="file" name="file" accept=".zip,application/zip" required>
+            <button type="submit" class="button primary">Сдать на проверку</button>
+        </form>
+    </section>
+{% endif %}
+
+{% if detail.all_total %}
+<form class="filter-form" method="get" action="{{ url_for('pages.assignment_detail', assignment_id=detail.assignment.id) }}">
+    {% if current_user.role_enum != Role.STUDENT %}
+        <label class="filter-field">
+            Студент
+            <input type="text" name="student" value="{{ detail.student_filter }}" placeholder="логин студента">
+        </label>
+    {% endif %}
+    <label class="filter-field">
+        Результат
+        <select name="status">
+            <option value="all" {% if detail.status_filter == "all" %}selected{% endif %}>Все</option>
+            <option value="passed" {% if detail.status_filter == "passed" %}selected{% endif %}>OK</option>
+            <option value="failed" {% if detail.status_filter == "failed" %}selected{% endif %}>FAIL</option>
+            <option value="missing" {% if detail.status_filter == "missing" %}selected{% endif %}>Нет отчёта</option>
+        </select>
+    </label>
+    <button class="button small primary" type="submit">Применить</button>
+    <a class="button small ghost" href="{{ url_for('pages.assignment_detail', assignment_id=detail.assignment.id) }}">Сбросить</a>
+</form>
+{% endif %}
+
+<section class="card">
+    <div class="section-head">
+        <div>
+            <h2>
+                {% if current_user.role_enum == Role.STUDENT %}Ваши попытки{% else %}Все сдачи{% endif %}
+            </h2>
+            <p class="muted small-note">
+                Жёлтой меткой отмечена попытка, которая попала в сводку:
+                последняя успешная, а если успешных нет — последняя сдача студента.
+            </p>
+        </div>
+        <span class="muted">
+            {{ detail.filtered_total }}{% if detail.filtered_total != detail.all_total %} из {{ detail.all_total }}{% endif %}
+        </span>
+    </div>
+
+    {% for warning in detail.warnings %}
+        <div class="flash warning">{{ warning }}</div>
+    {% endfor %}
+
+    {% if detail.results %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    {% if current_user.role_enum != Role.STUDENT %}<th>Студент</th>{% endif %}
+                    <th>Дата</th>
+                    <th>Результат</th>
+                    <th>Проверки</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in detail.results %}
+                    {% set report = item.report %}
+                    <tr>
+                        {% if current_user.role_enum != Role.STUDENT %}<td>{{ item.submission.author.login }}</td>{% endif %}
+                        <td>{{ item.submission.created_at|dt }}</td>
+                        <td>
+                            {% if report %}
+                                <span class="pill {{ 'passed' if report.success else 'failed' }}">
+                                    {{ "OK" if report.success else "FAIL" }}
+                                </span>
+                            {% else %}
+                                <span class="pill pending">Нет отчёта</span>
+                            {% endif %}
+                            {% if item.is_top %}
+                                <span class="pill summary-tag">В сводке</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if report %}
+                                {{ report.checks|selectattr("status", "equalto", "passed")|list|length }}/{{ report.checks|length }}
+                            {% else %}
+                                <span class="muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="right">
+                            <a class="button small ghost" href="{{ url_for('pages.submission_detail', submission_id=item.submission.id) }}">Карточка</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% elif detail.all_total == 0 %}
+        <p class="muted empty-text">Сдач по этому заданию пока нет.</p>
+    {% else %}
+        <p class="muted empty-text">По заданным фильтрам ничего не найдено.</p>
+    {% endif %}
+
+    {% if detail.pages > 1 %}
+        <nav class="pagination" aria-label="Постраничная навигация">
+            {% if detail.page > 1 %}
+                <a class="button small ghost" href="{{ url_for('pages.assignment_detail', assignment_id=detail.assignment.id, student=detail.student_filter, status=detail.status_filter, page=detail.page - 1) }}">Назад</a>
+            {% else %}
+                <span class="button small disabled">Назад</span>
+            {% endif %}
+            <span class="pagination-status">Страница {{ detail.page }} из {{ detail.pages }}</span>
+            {% if detail.page < detail.pages %}
+                <a class="button small ghost" href="{{ url_for('pages.assignment_detail', assignment_id=detail.assignment.id, student=detail.student_filter, status=detail.status_filter, page=detail.page + 1) }}">Вперёд</a>
+            {% else %}
+                <span class="button small disabled">Вперёд</span>
+            {% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

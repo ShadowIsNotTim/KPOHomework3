@@ -1,0 +1,4 @@
+services:
+  demo:
+    build: .
+    container_name: vyshbuild-demo

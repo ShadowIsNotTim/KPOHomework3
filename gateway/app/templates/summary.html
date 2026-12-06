@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Сводка: {{ summary.assignment.title }} — ВышBuild{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+    <a href="{{ url_for('pages.assignments') }}">Задания</a>
+    <span>/</span>
+    <a href="{{ url_for('pages.assignment_detail', assignment_id=summary.assignment.id) }}">{{ summary.assignment.title }}</a>
+    <span>/</span>
+    <span>Сводка</span>
+</nav>
+
+<div class="page-head">
+    <div>
+        <div class="card-topline">
+            <span class="pill language">{{ summary.assignment.language|language_label }}</span>
+            {% if summary.degraded %}<span class="pill analysis_failed">degraded</span>{% endif %}
+        </div>
+        <h1>Сводка по заданию</h1>
+        <p class="muted">{{ summary.assignment.title }} · по одной актуальной попытке на студента</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('pages.assignment_detail', assignment_id=summary.assignment.id) }}">К заданию</a>
+</div>
+
+{% for warning in summary.warnings %}
+    <div class="flash warning">{{ warning }}</div>
+{% endfor %}
+
+<div class="stats-grid">
+    <div class="stat-card"><span>Студентов</span><strong>{{ summary.total }}</strong></div>
+    <div class="stat-card success"><span>OK</span><strong>{{ summary.passed }}</strong></div>
+    <div class="stat-card danger"><span>FAIL</span><strong>{{ summary.failed }}</strong></div>
+    <div class="stat-card neutral"><span>Нет отчёта</span><strong>{{ summary.total - summary.passed - summary.failed }}</strong></div>
+</div>
+
+<section class="card">
+    <div class="section-head">
+        <h2>Актуальные попытки</h2>
+        <span class="muted">
+            {% if summary.degraded %}анализ недоступен — данные неполные{% else %}данные из сервиса анализа{% endif %}
+        </span>
+    </div>
+    {% if summary.items %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Дата</th>
+                    <th>Результат</th>
+                    <th>Проверки</th>
+                    <th>Отчёт</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in summary.items %}
+                    {% set report = item.report %}
+                    <tr>
+                        <td>{{ item.submission.author.login }}</td>
+                        <td>{{ item.submission.created_at|dt }}</td>
+                        <td>
+                            {% if report %}
+                                <span class="pill {{ 'passed' if report.success else 'failed' }}">
+                                    {{ "OK" if report.success else "FAIL" }}
+                                </span>
+                            {% else %}
+                                <span class="pill pending">Нет отчёта</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if report %}
+                                {{ report.checks|selectattr("status", "equalto", "passed")|list|length }}/{{ report.checks|length }}
+                            {% else %}
+                                <span class="muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="report-summary">
+                            {% if report %}
+                                {{ report.summary }}
+                            {% else %}
+                                <span class="muted">нет отчёта</span>
+                            {% endif %}
+                        </td>
+                        <td class="right">
+                            <a class="button small ghost" href="{{ url_for('pages.submission_detail', submission_id=item.submission.id) }}">Открыть</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="muted empty-text">По этому заданию ещё нет сдач.</p>
+    {% endif %}
+</section>
+{% endblock %}

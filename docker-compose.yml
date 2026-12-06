@@ -1,0 +1,156 @@
+name: vyshbuild
+
+x-common-env: &common-env
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+x-healthcheck: &healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+  interval: 10s
+  timeout: 3s
+  retries: 12
+  start_period: 25s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      GATEWAY_DB_PASSWORD: ${GATEWAY_DB_PASSWORD:-gateway}
+      FILE_DB_PASSWORD: ${FILE_DB_PASSWORD:-file_service}
+      ANALYSIS_DB_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    networks: [backend]
+    restart: unless-stopped
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-rustfsadmin}
+      RUSTFS_REGION: ${S3_REGION:-us-east-1}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks: [backend]
+    restart: unless-stopped
+
+  s3-init:
+    image: vyshbuild/file-service:local
+    build:
+      context: .
+      dockerfile: file_service/Dockerfile
+    entrypoint: ["python", "-m", "app.s3_init"]
+    environment:
+      <<: *common-env
+      S3_ENDPOINT: http://rustfs:9000
+      S3_BUCKET: ${S3_BUCKET:-vyshbuild}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rustfsadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rustfsadmin}
+      S3_REGION: ${S3_REGION:-us-east-1}
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
+
+  file-service:
+    image: vyshbuild/file-service:local
+    build:
+      context: .
+      dockerfile: file_service/Dockerfile
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+psycopg://file_service:${FILE_DB_PASSWORD:-file_service}@postgres:5432/file_db
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      PRESIGN_TTL_SECONDS: ${PRESIGN_TTL_SECONDS:-900}
+      S3_ENDPOINT: http://rustfs:9000
+      S3_BUCKET: ${S3_BUCKET:-vyshbuild}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rustfsadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rustfsadmin}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      GUNICORN_TIMEOUT: "60"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    healthcheck: *healthcheck
+    networks: [backend]
+    restart: unless-stopped
+
+  analysis:
+    image: vyshbuild/analysis:local
+    build:
+      context: .
+      dockerfile: analysis/Dockerfile
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+psycopg://analysis:${ANALYSIS_DB_PASSWORD:-analysis}@postgres:5432/analysis_db
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      MAX_UNCOMPRESSED_MB: ${MAX_UNCOMPRESSED_MB:-100}
+      MAX_ARCHIVE_FILES: ${MAX_ARCHIVE_FILES:-1000}
+      MAX_COMPRESSION_RATIO: ${MAX_COMPRESSION_RATIO:-100}
+      DOWNLOAD_CONNECT_TIMEOUT: "5"
+      DOWNLOAD_READ_TIMEOUT: "30"
+      GUNICORN_TIMEOUT: "60"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *healthcheck
+    networks: [backend]
+    restart: unless-stopped
+
+  gateway:
+    image: vyshbuild/gateway:local
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+psycopg://gateway:${GATEWAY_DB_PASSWORD:-gateway}@postgres:5432/gateway_db
+      FILE_SERVICE_URL: http://file-service:8000
+      ANALYSIS_URL: http://analysis:8000
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      ASSIGNMENT_PAGE_SIZE: ${ASSIGNMENT_PAGE_SIZE:-20}
+      FILE_TIMEOUT_SECONDS: "30"
+      ANALYSIS_TIMEOUT_SECONDS: "45"
+      HEALTH_TIMEOUT_SECONDS: "3"
+      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      BOOTSTRAP_ADMIN_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-admin}
+      DEMO_SEED: ${DEMO_SEED:-0}
+      GUNICORN_TIMEOUT: "90"
+    ports:
+      - "${GATEWAY_PORT:-8080}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *healthcheck
+    networks: [backend]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  rustfs_data:
+
+networks:
+  backend:
+    driver: bridge
